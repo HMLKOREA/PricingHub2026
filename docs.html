@@ -224,7 +224,7 @@ tbody tr:nth-child(even){background:#f7f9fc}
 /* ===== JOB# 인테이크 자동채우기 ===== */
 const SUPA_URL="https://kppbychtpsrxdgzjkyjp.supabase.co";
 const SUPA_KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtwcGJ5Y2h0cHNyeGRnempreWpwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODI5NzE3ODIsImV4cCI6MjA5ODU0Nzc4Mn0.C1lZa-4sLCvn8gT-DeezQNZgPDonlsXVls0QAuufFyY";
-let SBD=null; try{ SBD=window.supabase.createClient(SUPA_URL,SUPA_KEY); }catch(e){}
+let SBD=null; try{ SBD=window.supabase.createClient(SUPA_URL,SUPA_KEY,{global:{fetch:(u,o={})=>{const hd=new Headers(o.headers||{});try{const s=JSON.parse(localStorage.getItem('hml_auth_v2')||'null');if(s&&s.token)hd.set('x-hub-token',s.token);}catch(e){}return fetch(u,{...o,headers:hd});}}}); }catch(e){}
 function jobFillLabel(label,v){ if(v==null||v==='')return; [...document.querySelectorAll('td.lbl')].forEach(td=>{ if(td.textContent.trim()===label){ const val=td.nextElementSibling; if(val)val.textContent=v; } }); }
 async function loadJob(){
   const stat=document.getElementById('jobStat'); const jn=(document.getElementById('jobIn').value||'').trim();
