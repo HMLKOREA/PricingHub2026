@@ -675,7 +675,7 @@ function wrapSB(real){ if(!real)return real;
 SB=wrapSB(SB);
 
 const STAGES=["접수","견적중","제출","협상","수주","실주","보류","취소"];
-const STAFF=["안진오","황선화","권영재","조소영","김도현","노희수","김진아","전예지"];
+const STAFF=["안진오","황선화","권영재","조소연","김도현","노희수","김진아","전예지"];
 const OPEN=["접수","견적중","제출","협상"];
 const WEIGHT={"접수":0.1,"견적중":0.25,"제출":0.5,"협상":0.75,"수주":1};
 const CH=["LOCAL","OVERSEA","NOMI","PARTNER","공공입찰"];
@@ -732,7 +732,7 @@ let CURRENT='dashboard';
 const ADMIN_VIEWS=['dashboard','perms','archive','import','logs'];
 /* ===== 담당자 조직 순서(직급) · 공용 정렬/제외 — 모든 담당자별 현황에서 동일 로직 ===== */
 const STAFF_ORDER=[
-  {u:'ceo',n:'안진오'},{u:'grace',n:'황선화'},{u:'luna',n:'권영재'},{u:'sophia',n:'조소영'},
+  {u:'ceo',n:'안진오'},{u:'grace',n:'황선화'},{u:'luna',n:'권영재'},{u:'sophia',n:'조소연'},
   {u:'emily',n:'김도현'},{u:'heesoo',n:'노희수'},{u:'jina',n:'김진아'},{u:'yeji',n:'전예지'},{u:'admin',n:'관리자'}
 ];
 const STAFF_EXCLUDE=[]; // 전원 활동 중 — 제외 없음
@@ -749,6 +749,7 @@ const DOMAINS=[
  {k:'sales',ic:'📋', t:'RFQ · 견적', expand:true, views:[['rfq','🚚 RFQ·견적비교'],['rfqform','✍ RFQ 양식'],['rfqmk','📝 RFQ 작성'],['oceanquote','🚢 해상견적'],['shipdocs','📄 선적서류'],['history','📜 히스토리 검색']]},
  {k:'hd',   ic:'🏗', t:'HD 섹터', views:[['hd','🏗 FR·COA 섹터']]},
  {k:'ref',  ic:'📚', t:'기준정보', views:[['rates','💱 요율'],['charges','🏭 국내 부대비용'],['ports','🌐 포트코드']]},
+ {k:'crm',  ic:'📇', t:'영업 CRM', badge:'NEW', views:[['crm','📇 영업 CRM']]},
  {k:'ptn',  ic:'🤝', t:'파트너', views:[['partners','🌏 파트너'],['contacts','👥 연락처·선사']]},
  {k:'admin',ic:'⚙', t:'관리', admin:true, views:[['perms','🔑 권한·직무'],['archive','🗄 아카이브'],['import','⬆ 가져오기'],['logs','🔐 접속·입력 로그']]},
 ];
@@ -758,9 +759,10 @@ function isAdmin(){ try{ return !!(ME&&ME.role==='admin'); }catch(e){ return fal
 const PERM_COLS=['chat','sales','hd','ref','ptn'];            // 토글 가능한 도메인 (home=항상, admin=관리자전용)
 const DUTY_LABEL={admin:'관리자',sales:'영업',operator:'오퍼레이터'};
 let MENUPERM={duties:{},matrix:{}};
-async function loadMenuPerms(){ try{ const st=await q('app_settings',b=>b.eq('key','menu_perms')); if(st&&st[0]&&st[0].value){ const j=JSON.parse(st[0].value)||{}; MENUPERM={duties:j.duties||{}, matrix:j.matrix||{}}; } }catch(e){} }
+let CRM_OPEN=false; // 영업 CRM 직원 공개 여부 (CRM > 관리에서 전환)
+async function loadMenuPerms(){ try{ const c=await q('app_settings',b=>b.eq('key','crm')); CRM_OPEN=!!(c&&c[0]&&JSON.parse(c[0].value||'{}').open); }catch(e){} try{ const st=await q('app_settings',b=>b.eq('key','menu_perms')); if(st&&st[0]&&st[0].value){ const j=JSON.parse(st[0].value)||{}; MENUPERM={duties:j.duties||{}, matrix:j.matrix||{}}; } }catch(e){} }
 function myDuty(){ if(isAdmin())return 'admin'; const u=((ME&&ME.u)||'').toLowerCase(); const d=MENUPERM.duties&&MENUPERM.duties[u]; return (d==='operator'||d==='sales')?d:'sales'; }
-function canDomain(dk){ const duty=myDuty(); if(duty==='admin')return true; if(dk==='home')return true; if(dk==='admin')return false; const row=(MENUPERM.matrix&&MENUPERM.matrix[duty])||{}; return row[dk]!==0&&row[dk]!==false; } // 미설정=허용(관대)
+function canDomain(dk){ const duty=myDuty(); if(duty==='admin')return true; if(dk==='home')return true; if(dk==='admin')return false; if(dk==='crm')return CRM_OPEN; const row=(MENUPERM.matrix&&MENUPERM.matrix[duty])||{}; return row[dk]!==0&&row[dk]!==false; } // 미설정=허용(관대)
 function canView(v){ if(ADMIN_VIEWS.includes(v)&&!isAdmin())return false; const d=VIEW_DOMAIN[v]; return !d||canDomain(d.k); }
 window.renderSideNav=function(){ const nav=document.getElementById('nav'); if(!nav)return; const cur=VIEW_DOMAIN[CURRENT];
   nav.innerHTML=DOMAINS.filter(d=>canDomain(d.k)).map(d=>{
@@ -5365,6 +5367,7 @@ window.RFQSIM=(function(){
 })();
 
 /* ================= 📄 선적서류 양식 (선적스케줄/부킹컨펌/Air견적/해상견적) ================= */
+VIEWS.crm=function(){ location.href='crm.html'; };
 VIEWS.shipdocs=function(){
   document.getElementById('main').innerHTML=`<div style="padding:2px 2px 0">
     <div style="font-size:12px;color:var(--mut);margin:2px 4px 8px">화주 발송용 선적서류 · 셀 입력 후 각 폼의 🖨 버튼으로 인쇄/PDF</div>

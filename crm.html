@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>하멜 영업 CRM</title>
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="crm.css">
+</head>
+<body>
+<a class="skip" href="#view">본문으로 건너뛰기</a>
+<aside id="side">
+  <p class="brand"><a href="index.html">HAMEL KOREA<span>Hub로 돌아가기</span></a></p>
+  <button class="scan" data-act="scan"><svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>명함 촬영</button>
+  <nav id="nav" aria-label="메뉴">
+    <a href="#today"><svg viewBox="0 0 24 24"><path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"/></svg>오늘</a>
+    <a href="#cards"><svg viewBox="0 0 24 24"><path d="M3 6h18v12H3zM6 10h6M6 14h9"/></svg>명함첩</a>
+    <a href="#companies"><svg viewBox="0 0 24 24"><path d="M4 20V5h9v15M13 9h7v11M2 20h20M7 9h3M7 13h3M16 13h1M16 16h1"/></svg>회사</a>
+    <a href="#deals"><svg viewBox="0 0 24 24"><path d="M4 5h4v14H4zM10 5h4v9h-4zM16 5h4v5h-4z"/></svg>영업</a>
+    <a href="#team" class="sub"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-4 3-6 6.500-6s6.500 2 6.500 6M16 5a3.500 3.500 0 010 6.500M18 14.500c2 .8 3.500 2.700 3.500 5.500"/></svg>팀</a>
+    <a href="#manage" class="sub"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>관리</a>
+  </nav>
+  <p class="who" id="who"></p>
+</aside>
+<div id="main">
+  <header id="bar">
+    <h1 id="title">오늘</h1>
+    <div class="mini"><a href="index.html">Hub</a><a href="#team">팀</a><a href="#manage">관리</a></div>
+    <input id="q" type="search" placeholder="이름, 회사, 품목, 항로" aria-label="찾기" hidden>
+    <label class="own" id="ownwrap">담당<select id="own"></select></label>
+    <button id="add" class="pri" hidden></button>
+  </header>
+  <main id="view" tabindex="-1"><p class="blank" id="loading">데이터를 불러오는 중입니다.</p></main>
+</div>
+<dialog id="drawer" aria-label="상세"><div id="drawerin"></div></dialog>
+<dialog id="form" aria-label="입력"><form id="formin" method="dialog" novalidate></form></dialog>
+<input type="file" id="shot" accept="image/*" multiple hidden>
+<input type="file" id="sheetfile" accept=".xlsx,.xls,.csv" hidden>
+<div id="toast" popover="manual" role="status"></div>
+<script src="crm-hub.js"></script>
+<script src="crm-app.js"></script>
+</body>
+</html>
