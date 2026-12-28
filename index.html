@@ -771,7 +771,7 @@ window.renderSideNav=function(){ const nav=document.getElementById('nav'); if(!n
       const subs=vs.map(v=>`<a class="subnav ${v[0]===CURRENT?'active':''}" onclick="go('${v[0]}')"><span>${esc(v[1])}</span></a>`).join('');
       return head+subs; }
     return head;
-  }).join(''); };
+  }).join(''); try{ taskBadge(); }catch(e){} };
 window.goDomain=function(dk){ const d=DOMAINS.find(x=>x.k===dk); if(!d)return; const v=d.views.find(x=>canView(x[0]))||d.views[0]; go(v[0]); };
 function renderTabs(){ const tb=document.getElementById('wstabs'); if(!tb)return; const d=VIEW_DOMAIN[CURRENT];
   const vs=d?d.views.filter(v=>canView(v[0])):[];
@@ -1931,35 +1931,55 @@ window.saveJob=async function(){
 const TASK_WHO={ceo:'안진오 대표',grace:'황선화 차장',sophia:'조소연 과장',jina:'김진아',yeji:'전예지',kylie:'박연경'};
 let TASKS={rows:null,who:'all'};
 const taskMe=()=>{ const u=((ME&&ME.u)||'').toLowerCase(); return u==='admin'?'ceo':u; };
-const taskCat=t=>/^(직원|대표) 회신 필요|담당 회신 없음/.test(t.todo||'')?0:t.issue?1:/^(고객|선사|파트너) 회신 대기/.test(t.todo||'')?3:2;
+const taskDue=t=>(/^\d{4}-\d\d-\d\d/.exec(t.due||'')||[''])[0];
+let TASK_HOL=new Set(), TASK_LINK=(/^#t=([0-9a-f]{12})$/.exec(location.hash)||[])[1]||'';
+/* 마지막 메일 시각(MM/DD HH:MM, 한국 시간). 연도가 없어 미래 날짜면 작년으로 본다 */
+const taskAt=t=>{ const m=/^(\d\d)\/(\d\d)(?: (\d\d):(\d\d))?/.exec(t.last_update||''); if(!m)return 0;
+  const at=y=>Date.parse(`${y}-${m[1]}-${m[2]}T${m[3]||'00'}:${m[4]||'00'}:00+09:00`), y=new Date(Date.now()+324e5).getUTCFullYear(); return at(y)>Date.now()+864e5?at(y-1):at(y); };
+/* 주말·공휴일을 뺀 경과 시간 */
+const taskHours=t=>{ let a=taskAt(t), h=0; const now=Date.now(); if(!a)return 0; while(a<now){ const d=Math.floor((a+324e5)/864e5), b=Math.min(now,(d+1)*864e5-324e5), k=new Date(d*864e5), w=k.getUTCDay(); if(w&&w<6&&!TASK_HOL.has(k.toISOString().slice(0,10)))h+=(b-a)/36e5; a=b; } return h; };
+/* 미회신: 우리 쪽 답장 차례인데 24시간이 지났고 약속한 날이 남아 있지 않은 건 */
+const taskLate=t=>t.status==='OPEN'&&/^(직원|대표) 회신 필요|담당 회신 없음/.test(t.todo||'')&&!(taskDue(t)>=localDay(new Date()))&&taskHours(t)>24;
+const taskTodo=t=>String(t.todo||'').replace(/^(직원|대표) 회신 필요:\s*/,'답장할 차례: ');
+const taskCat=t=>taskLate(t)?-1:/^(직원|대표) 회신 필요|담당 회신 없음/.test(t.todo||'')||(taskDue(t)&&taskDue(t)<=localDay(new Date()))?0:t.issue?1:/^(고객|선사|파트너) 회신 대기/.test(t.todo||'')?3:2;
 const localDay=s=>s?new Date(s).toLocaleDateString('sv-SE'):'';
 async function loadTasks(){ const el=$('#taskPanel'); if(!el)return;
-  try{ TASKS.rows=await qAll('hub_tasks',b=>b.neq('status','CLOSED').order('id')); renderTasks(); }
+  try{ TASKS.rows=await qAll('hub_tasks',b=>b.neq('status','CLOSED').order('id'));
+    if(!TASK_HOL.size)try{ (await q('logistics_holidays',b=>b.eq('country_code','KR').gte('holiday_date',new Date(Date.now()-90*864e5).toISOString().slice(0,10)))).forEach(h=>{ for(let d=Date.parse(h.holiday_date),z=Date.parse(h.end_date||h.holiday_date);d<=z;d+=864e5)TASK_HOL.add(new Date(d).toISOString().slice(0,10)); }); }catch(e){}
+    renderTasks(); taskBadge(); taskOpenLink(); }
   catch(e){ el.innerHTML='<div class="empty">할 일을 불러오지 못했습니다. '+esc(e.message||e)+'</div>'; } }
+/* 메뉴 옆 숫자: 내 미회신 건수 */
+function taskBadge(){ const a=document.querySelector('#nav a[data-dk="home"]'); if(!a||!TASKS.rows)return; const n=TASKS.rows.filter(t=>t.owner_u===taskMe()&&taskLate(t)).length; let b=a.querySelector('.taskn');
+  if(!n){ if(b)b.remove(); return; } if(!b){ b=document.createElement('span'); b.className='navbadge taskn'; b.style.cssText='background:#7c3aed;color:#fff'; a.append(b); } b.textContent=n; b.title='하루 지난 답장 '+n+'건'; }
+/* 아침 메일의 네모 칸을 눌러 들어오면 그 건을 보여 준다 */
+async function taskOpenLink(){ if(!TASK_LINK||!TASKS.rows)return; const k=TASK_LINK; TASK_LINK=''; try{ history.replaceState(null,'',location.pathname+location.search); }catch(e){}
+  for(const t of TASKS.rows){ if((await sha256hex(t.customer+'\n'+t.title)).slice(0,12)!==k)continue; const r=document.getElementById('tk-'+t.id); if(!r)break; r.style.outline='3px solid #7c3aed'; r.style.outlineOffset='-3px'; r.scrollIntoView({block:'center'}); const c=r.querySelector('input'); if(c&&!c.disabled)c.focus({preventScroll:true}); return; }
+  toast('이미 정리된 건이에요'); }
 window.setTaskWho=w=>{ TASKS.who=w; renderTasks(); };
 window.taskSet=async function(id,arg){ try{ const {data,error}=await RAWSB.rpc('hub_task_set',{p_id:id,...arg}); if(error)throw error; if(!data.ok)throw new Error(data.error);
     const i=TASKS.rows.findIndex(t=>t.id===id); TASKS.rows[i]=data.row; toast(arg.p_done?'완료 처리했습니다':arg.p_done===false?'다시 열었습니다':'메모를 저장했습니다'); }
-  catch(e){ toast(e.message||String(e),true); } renderTasks(); };
+  catch(e){ toast(e.message||String(e),true); } renderTasks(); taskBadge(); };
 window.taskMemo=id=>{ const t=TASKS.rows.find(x=>x.id===id); showModal(`<h3>메모</h3><div class="d" style="margin-bottom:8px">${esc(t.customer)} · ${esc(t.title)}</div><textarea id="tkMemo" maxlength="500" style="width:100%;height:110px">${esc(t.memo||'')}</textarea><div class="row" style="margin-top:8px"><button class="btn win" onclick="const v=$('#tkMemo').value;closeModal();taskSet('${id}',{p_memo:v})">저장</button></div>`); };
 function renderTasks(){ const el=$('#taskPanel'); if(!el||!TASKS.rows)return;
   const today=localDay(new Date()), me=taskMe(), rs=TASKS.rows.filter(t=>t.status==='OPEN'||localDay(t.done_at)===today), open=rs.filter(t=>t.status==='OPEN');
   const us=Object.keys(TASK_WHO).filter(u=>rs.some(t=>t.owner_u===u)||u===me).sort((a,b)=>(b===me)-(a===me));
   const n=(f,x=open)=>x.filter(f).length, tile=(l,v,c)=>`<div class="kpi"><div class="l">${l}</div><div class="v"${c?` style="color:${c}"`:''}>${v}건</div></div>`;
   const chip=(k,l,c)=>`<button class="btn sm${TASKS.who===k?' blue':''}" aria-pressed="${TASKS.who===k}" onclick="setTaskWho('${k}')">${esc(l)} ${c}</button>`;
-  const col=['var(--loss)','var(--amber)','var(--accent)','var(--mut2)'], sync=rs.reduce((m,t)=>t.synced_at>m?t.synced_at:m,'');
+  const col={'-1':'#7c3aed',0:'var(--accent)',1:'var(--amber)',2:'var(--navy)',3:'var(--mut2)'}, sync=rs.reduce((m,t)=>t.synced_at>m?t.synced_at:m,'');
   const line=t=>{ const done=t.status==='DONE', can=isAdmin()||t.owner_u===me;
-    return `<tr style="${done?'opacity:.5':''}"><td style="border-left:4px solid ${done?'var(--win)':col[taskCat(t)]};width:34px;text-align:center"><input type="checkbox" style="width:18px;height:18px" aria-label="완료: ${esc(t.customer)} ${esc(t.title)}" ${done?'checked':''} ${can?'':'disabled title="담당자만 처리할 수 있습니다"'} onchange="taskSet('${t.id}',{p_done:this.checked})"></td>
+    const late=taskLate(t); return `<tr id="tk-${t.id}" style="${done?'opacity:.5':late?'background:rgba(124,58,237,.08)':''}"><td style="border-left:4px solid ${done?'var(--win)':col[taskCat(t)]};width:34px;text-align:center"><input type="checkbox" style="width:22px;height:22px" aria-label="완료: ${esc(t.customer)} ${esc(t.title)}" ${done?'checked':''} ${can?'':'disabled title="담당자만 처리할 수 있습니다"'} onchange="taskSet('${t.id}',{p_done:this.checked})"></td>
       <td style="min-width:190px"><b>${esc(t.customer)}</b><div style="color:var(--mut);font-size:12px">${esc(t.title)}</div></td>
-      <td style="white-space:nowrap">${esc(t.stage)}<div style="color:var(--mut2);font-size:11.5px">${esc(t.last_update)}</div></td>
-      <td style="min-width:220px;${done?'text-decoration:line-through':''}">${esc(t.todo)}${t.issue?`<div style="color:var(--loss);font-size:12px">${esc(t.issue)}</div>`:''}${t.memo?`<div style="font-size:12px;color:var(--mut)">메모: ${esc(t.memo)}</div>`:''}</td>
-      <td>${can?`<button class="btn sm noprint" onclick="taskMemo('${t.id}')">메모</button>`:''}</td></tr>`; };
-  const grp=u=>{ const x=rs.filter(t=>t.owner_u===u).sort((a,b)=>(a.status==='DONE')-(b.status==='DONE')||taskCat(a)-taskCat(b)||String(b.last_update).localeCompare(String(a.last_update))), o=x.filter(t=>t.status==='OPEN');
-    return `<div class="card"${u===me?' style="border-color:var(--accent)"':''}><h3>${u===me?'내 할 일 · ':''}${esc(TASK_WHO[u]||ME.name)} <span class="pill">${o.length}건</span> <span class="d" style="display:inline">회신 필요 ${n(t=>taskCat(t)===0,o)} · 이슈 ${n(t=>t.issue,o)} · 오늘 완료 ${x.length-o.length}</span></h3>
+      <td style="white-space:nowrap">${esc(t.stage)}<div style="color:var(--mut2);font-size:11.5px">${esc(t.last_update)}</div>${late?`<div style="color:#7c3aed;font-size:11.5px;font-weight:600">${Math.floor(taskHours(t)/24)}영업일 지남</div>`:''}</td>
+      <td style="min-width:220px;${done?'text-decoration:line-through':''}">${taskDue(t)?`<b style="color:var(--amber)">${esc(t.due.slice(5).replace('-','/'))}</b><br>`:''}${esc(taskTodo(t))}${t.issue?`<div style="color:var(--amber);font-size:12px">${esc(t.issue)}</div>`:''}${t.memo?`<div style="font-size:12px;color:var(--mut)">메모: ${esc(t.memo)}</div>`:''}</td>
+      <td>${isAdmin()?`<button class="btn sm noprint" onclick="taskMemo('${t.id}')">메모</button>`:''}</td></tr>`; };
+  const grp=u=>{ const x=rs.filter(t=>t.owner_u===u).sort((a,b)=>(a.status==='DONE')-(b.status==='DONE')||taskCat(a)-taskCat(b)||(taskDue(a)||'9').localeCompare(taskDue(b)||'9')||taskAt(b)-taskAt(a)), o=x.filter(t=>t.status==='OPEN');
+    return `<div class="card"${u===me?' style="border-color:var(--accent)"':''}><h3>${u===me?'내 할 일 · ':''}${esc(TASK_WHO[u]||ME.name)} <span class="pill">${o.length}건</span> <span class="d" style="display:inline">먼저 볼 답장 ${n(taskLate,o)} · 오늘 할 일 ${n(t=>taskCat(t)===0,o)} · 오늘 완료 ${x.length-o.length}</span></h3>
+      ${u===me&&n(taskLate,o)?`<div style="background:rgba(124,58,237,.08);border-radius:8px;padding:9px 12px;margin:0 0 10px;font-size:13px">마지막 메일 뒤 하루가 지난 답장이 <b style="color:#7c3aed">${n(taskLate,o)}건</b> 있어요. 먼저 보시면 좋아요.</div>`:''}
       ${x.length?`<div style="overflow:auto"><table><thead><tr><th>완료</th><th>고객 / 건</th><th>단계</th><th>할 일 / 상태</th><th></th></tr></thead><tbody>${x.map(line).join('')}</tbody></table></div>`:'<div class="d">진행 중인 건이 없습니다.</div>'}</div>`; };
   const show=TASKS.who==='all'?us:us.filter(u=>u===TASKS.who);
-  el.innerHTML=`<div class="kpis">${tile('전체 진행',open.length)}${tile('우리 쪽 회신 필요',n(t=>taskCat(t)===0),'var(--loss)')}${tile('이슈',n(t=>t.issue),'var(--amber)')}${tile('회신 대기',n(t=>/^(고객|선사|파트너) 회신 대기/.test(t.todo||'')))}${tile('내 할 일',n(t=>t.owner_u===me),'var(--accent)')}${tile('오늘 완료',rs.length-open.length,'var(--win)')}</div>
+  el.innerHTML=`<div class="kpis">${tile('전체 진행',open.length)}${tile('먼저 볼 답장',n(taskLate),'#7c3aed')}${tile('오늘 할 일',n(t=>taskCat(t)===0),'var(--accent)')}${tile('회신 대기',n(t=>/^(고객|선사|파트너) 회신 대기/.test(t.todo||'')))}${tile('내 할 일',n(t=>t.owner_u===me),'var(--accent)')}${tile('오늘 완료',rs.length-open.length,'var(--win)')}</div>
     <div class="row noprint" style="margin-bottom:12px">${chip('all','모두',open.length)}${us.map(u=>chip(u,u===me?'내 할 일':TASK_WHO[u],n(t=>t.owner_u===u))).join('')}</div>
-    <div class="d" style="margin:0 0 10px;color:var(--mut)">op@ 메일 기준 자동 정리${sync?' · '+localDay(sync)+' '+new Date(sync).toTimeString().slice(0,5)+' 갱신':''} · 빨강 회신 필요, 주황 이슈, 파랑 처리 중, 회색 회신 대기</div>
+    <div class="d" style="margin:0 0 10px;color:var(--mut)">op@ 메일 기준 자동 정리${sync?' · '+localDay(sync)+' '+new Date(sync).toTimeString().slice(0,5)+' 갱신':''} · 마치신 일은 왼쪽 네모 칸만 체크하시면 돼요. 보라색은 하루 지난 답장이에요.</div>
     ${show.map(grp).join('')}`; }
 
 /* ================= 데일리 리포트 (오늘의 INTAKE / PIPELINE) ================= */
